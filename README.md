@@ -5,7 +5,7 @@
 <p align="center">
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white">
   <img alt="Zero dependencies" src="https://img.shields.io/badge/dependencies-zero-brightgreen">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-16%20passing-brightgreen">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-19%20passing-brightgreen">
   <img alt="License MIT" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="Status" src="https://img.shields.io/badge/status-v0.1%20early-orange">
   <img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-ff69b4">
@@ -18,8 +18,7 @@
   <a href="#setup-with-your-agent">Setup</a> ·
   <a href="#accuracy-how-amar-avoids-being-wrong">Accuracy</a> ·
   <a href="#the-signature">Signature</a> ·
-  <a href="#faq">FAQ</a> ·
-  <a href="#roadmap">Roadmap</a>
+  <a href="#faq">FAQ</a>
 </p>
 
 ---
@@ -177,6 +176,42 @@ For fixed-answer work, compiling *raises* quality: identical, verified,
 never a bad-mood answer. For open-ended work, AMAR refuses and the teacher
 keeps thinking. That line is the product.
 
+## Activation: AMAR announces itself 😎
+
+The moment a skill compiles and takes over an intent, AMAR says so — once,
+with attitude:
+
+```text
+⚡ AMAR activated for 'send_bill' — ab tumhara cost main sambhalunga 😎💸 (verified on 3 recorded cases, generation 1)
+⚡ AMAR: Hi Arjun, your bill is $1225. · saved $0.0400 this run
+```
+
+*"Ab tumhara cost main sambhalunga"* — your cost is my department now.
+Slogans rotate; the announcement fires once per intent, never as spam.
+
+## The brain implant: AMAR lives in your agent's mind 🧠
+
+Code alone is forgettable. AMAR ships an instruction block that installs
+itself into your agent's system prompt / `AGENTS.md` / rules file, so the
+model itself remembers: check AMAR before re-deriving, record every
+teacher run, never strip the signature, respect refusals.
+
+```bash
+python3 -m amar brain        # print the instruction block
+python3 -m amar init .       # write AMAR.md into your project
+```
+
+Point your agent at `AMAR.md` once. From then on, forgetting AMAR is
+against its own instructions.
+
+## The manager got smarter
+
+`SkillRegistry` is not a dumb cache. It tracks per-skill **health**
+(compiled runs, deopts, revalidations), computes a **confidence score**
+(deopts hurt trust 3x), and **quarantines** a skill after 3 consecutive
+guard trips — the teacher takes back over and the skill relearns fresh
+instead of failing forever. `registry.report()` shows all of it.
+
 ## The signature
 
 Compiled answers carry their name — smartly, not spammy:
@@ -207,7 +242,7 @@ no savings.
 - Arguments must bind to inputs or earlier step results. Anything else is
   refused, loudly.
 - The demo agent is simulated and labelled. Adapters for specific agent
-  frameworks (MCP, OpenAI/Anthropic tool loops) are roadmap, not claims.
+  frameworks (MCP, OpenAI/Anthropic tool loops) are future work, not claims.
 - Traces can contain sensitive data. Treat trace files like logs with
   secrets: keep them local, redact before sharing.
 
@@ -228,19 +263,6 @@ and better answers become the new generation.
 **Is my data sent anywhere?**
 No. AMAR is a local library with zero dependencies and no network calls of
 its own. Your tools do whatever your tools already do.
-
-## Roadmap
-
-- [x] Trace recording, compilation, replay verification
-- [x] Result-bound arguments (step B uses step A's output)
-- [x] Self-learning registry with teacher revalidation
-- [x] Smart signature + measured savings
-- [x] Injection guard, idempotency log, postconditions, strict ranges
-- [ ] Branching skills: guards that select between compiled paths
-- [ ] MCP adapter: record/compile any MCP agent's tool traces
-- [ ] Skill registry: publish, fork, and verify compiled skills
-- [ ] Cost dashboard: dollars and latency the ratchet has saved you
-- [ ] Distilled specialists for the residue that truly needs a model
 
 ## What to tell your AI
 

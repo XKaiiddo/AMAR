@@ -154,7 +154,7 @@ class AmarPowerTests(unittest.TestCase):
                                        {"name": "Dev", "text": "hello Dev"},
                                        lambda i: "teacher answer")
             self.assertEqual(path, "compiled")
-            self.assertTrue(out.startswith("⚡ AMAR:"))
+            self.assertTrue(out.startswith("⚡ AMAR activated"))
             registry.serve("greet_user", {"name": "Dev", "text": "hello Dev"},
                            lambda i: "teacher answer")
             out, path = registry.serve("greet_user",
@@ -199,3 +199,53 @@ class AmarAccuracyTests(unittest.TestCase):
             strict.run(skill, {"seats": 500})   # unseen territory -> teacher
         relaxed = SkillRuntime(bill_ex)
         self.assertEqual(relaxed.run(skill, {"seats": 500}), "bill for 500 seats")
+
+
+class AmarBrainTests(unittest.TestCase):
+    def test_activation_announcement_with_slogan(self):
+        from amar.core import SkillRegistry, activation_message
+        skill = compile_traces(make_traces())
+        msg = activation_message("greet_user", skill)
+        self.assertIn("⚡ AMAR activated for 'greet_user'", msg)
+        self.assertIn("😎", msg)
+        with tempfile.TemporaryDirectory() as tmp:
+            store = TraceStore(Path(tmp) / "t.jsonl")
+            for t in make_traces():
+                store.record(t)
+            registry = SkillRegistry(store, executor, compile_after=3)
+            out, path = registry.serve("greet_user",
+                                       {"name": "Dev", "text": "hello Dev"},
+                                       lambda i: "teacher")
+            self.assertEqual(path, "compiled")
+            self.assertIn("AMAR activated", out)       # announced once...
+            out2, _ = registry.serve("greet_user",
+                                     {"name": "Dev", "text": "hello Dev"},
+                                     lambda i: "teacher")
+            self.assertNotIn("activated", out2)        # ...not every time
+            self.assertTrue(out2.endswith("⚡"))
+
+    def test_manager_confidence_and_quarantine(self):
+        from amar.core import SkillRegistry
+        with tempfile.TemporaryDirectory() as tmp:
+            store = TraceStore(Path(tmp) / "t.jsonl")
+            for t in make_traces():
+                store.record(t)
+            registry = SkillRegistry(store, executor, compile_after=3)
+            registry.serve("greet_user", {"name": "Dev", "text": "hello Dev"},
+                           lambda i: "teacher")
+            self.assertGreater(registry.confidence("greet_user"), 0.9)
+            for _ in range(3):  # type-changed inputs trip the guard
+                registry.serve("greet_user", {"name": 1, "text": "x"},
+                               lambda i: "teacher")
+            out, path = registry.serve("greet_user",
+                                       {"name": "Dev", "text": "hello Dev"},
+                                       lambda i: "teacher")
+            self.assertEqual(path, "quarantined")
+            self.assertEqual(registry.health["greet_user"]["deopts"], 3)
+
+    def test_brain_prompt(self):
+        from amar.core import brain_prompt
+        prompt = brain_prompt()
+        self.assertIn("never forget it", prompt)
+        self.assertIn("Recorder", prompt)
+        self.assertIn("⚡ AMAR signature", prompt)

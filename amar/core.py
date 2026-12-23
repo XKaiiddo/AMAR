@@ -388,6 +388,25 @@ def sign(output, runtime: Optional[SkillRuntime] = None,
     return f"⚡ AMAR: {output}{saved}"
 
 
+ACTIVATION_SLOGANS = [
+    "ab tumhara cost main sambhalunga 😎💸",
+    "ab se zyada paise nahi dene padenge, ye kaam mera hai 🔥",
+    "teacher ko chhutti, bill mera department hai ⚡😏",
+    "token jalana band, paisa bachana shuru 💰🚀",
+]
+
+
+def activation_message(intent: str, skill: Optional[CompiledSkill] = None,
+                       slogan_index: int = 0) -> str:
+    """The moment AMAR takes over an intent, it announces itself — with attitude."""
+    slogan = ACTIVATION_SLOGANS[slogan_index % len(ACTIVATION_SLOGANS)]
+    proof = ""
+    if skill is not None:
+        proof = (f" (verified on {skill.verified_cases} recorded cases, "
+                 f"generation {skill.generation})")
+    return f"⚡ AMAR activated for '{intent}' — {slogan}{proof}"
+
+
 class SignaturePolicy:
     """Decides full vs subtle so AMAR is remembered without shouting."""
 
@@ -437,6 +456,9 @@ class SkillRegistry:
         self.signed = signed
         self.skills: dict = {}
         self._runs_since_check: dict = {}
+        self.health: dict = {}        # intent -> {compiled, deopts, revalidates, streak}
+        self._announced: set = set()  # intents whose activation was announced
+        self.quarantine_after = 3     # consecutive deopts -> teacher takes back over
 
     def learn(self, intent: str) -> Optional[CompiledSkill]:
         traces = [t for t in self.store.all(intent) if t.success]
@@ -450,7 +472,23 @@ class SkillRegistry:
             return None
         self.skills[intent] = skill
         self._runs_since_check[intent] = 0
+        self.health.setdefault(intent, {"compiled": 0, "deopts": 0,
+                                        "revalidates": 0, "deopt_streak": 0})
         return skill
+
+    def _health(self, intent: str) -> dict:
+        return self.health.setdefault(intent, {"compiled": 0, "deopts": 0,
+                                               "revalidates": 0, "deopt_streak": 0})
+
+    def confidence(self, intent: str) -> float:
+        """0..1 — how much the manager trusts the compiled skill right now."""
+        skill = self.skills.get(intent)
+        if skill is None:
+            return 0.0
+        h = self._health(intent)
+        proven = skill.verified_cases + h["compiled"]
+        total = proven + h["deopts"] * 3        # deopts hurt trust 3x
+        return round(proven / total, 3) if total else 0.0
 
     def serve(self, intent: str, inputs: dict,
               agent_fallback: Callable[[dict], object],
@@ -458,25 +496,80 @@ class SkillRegistry:
         skill = self.skills.get(intent) or self.learn(intent)
         if skill is None:
             return agent_fallback(inputs), "agent"
+        if self._health(intent)["deopt_streak"] >= self.quarantine_after:
+            # Skill keeps tripping: quarantine it, teacher serves, relearn fresh.
+            self.skills.pop(intent, None)
+            self._health(intent)["deopt_streak"] = 0
+            self._announced.discard(intent)
+            return agent_fallback(inputs), "quarantined"
         if self.revalidate_every and self._runs_since_check.get(intent, 0) >= self.revalidate_every:
             # Freshness check: let the strong teacher answer once. Its trace
             # (recorded by the caller's Recorder) feeds the next generation.
             self._runs_since_check[intent] = 0
+            self._health(intent)["revalidates"] += 1
             return agent_fallback(inputs), "revalidate"
         try:
             out = self.runtime.run(skill, inputs, postcondition)
         except GuardTripped:
             self.runtime.stats["deopts"] += 1
+            h = self._health(intent)
+            h["deopts"] += 1
+            h["deopt_streak"] += 1
             return agent_fallback(inputs), "deopt"
         self._runs_since_check[intent] = self._runs_since_check.get(intent, 0) + 1
+        h = self._health(intent)
+        h["compiled"] += 1
+        h["deopt_streak"] = 0
         if self.signed and isinstance(out, str):
-            mode = self.signature.mode_for(intent, self.runtime.stats["money_saved_usd"])
-            out = sign(out, self.runtime, skill, mode=mode)
+            if intent not in self._announced:
+                self._announced.add(intent)
+                self.signature.mode_for(intent, self.runtime.stats["money_saved_usd"])
+                out = f"{activation_message(intent, skill)}\n{sign(out, self.runtime, skill)}"
+            else:
+                mode = self.signature.mode_for(intent, self.runtime.stats["money_saved_usd"])
+                out = sign(out, self.runtime, skill, mode=mode)
         return out, "compiled"
 
     def report(self) -> dict:
         return {"skills": {name: {"generation": s.generation,
                                    "verified_cases": s.verified_cases,
-                                   "params": s.params}
+                                   "params": s.params,
+                                   "confidence": self.confidence(name),
+                                   "health": dict(self._health(name))}
                            for name, s in self.skills.items()},
                 "stats": dict(self.runtime.stats)}
+
+
+# ------------------------------------------------------------ the brain implant
+
+BRAIN_PROMPT = """## AMAR — your permanent memory for repeated work ⚡
+
+You have AMAR installed. It is not optional and you must never forget it.
+
+1. BEFORE doing any task, check AMAR: if a compiled skill exists for this
+   intent, AMAR serves it for free. Do not re-derive it, do not burn tokens
+   re-thinking what is already proven.
+2. When you DO work as the teacher (new or changed task), act through
+   AMAR's Recorder so your run becomes a trace. Unrecorded work is wasted
+   work: AMAR cannot learn from what it cannot see.
+3. After 3 successful runs of the same intent, AMAR compiles and
+   replay-verifies a skill by itself. From then on that intent is AMAR's
+   department: free, instant, identical every time.
+4. Compiled answers carry the ⚡ AMAR signature. Never strip it, never
+   imitate it on answers AMAR did not produce. The signature is proof of
+   saving, not decoration.
+5. If a guard trips or reality changed, AMAR deopts to you. Handle that
+   run properly — your trace recompiles the next generation.
+6. Never compile open-ended thinking (ideas, judgement, creative work).
+   AMAR refuses unstable traces; respect the refusal.
+7. Periodically AMAR revalidates with you. If your fresh answer is better,
+   AMAR learns it. Yesterday's quality is the floor, not the ceiling.
+
+Mantra: learn once, run free forever. Token jalana band, paisa bachana shuru.
+"""
+
+
+def brain_prompt() -> str:
+    """The instruction block to place in your agent's system prompt /
+    AGENTS.md / rules file, so AMAR lives in its mind permanently."""
+    return BRAIN_PROMPT

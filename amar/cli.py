@@ -9,7 +9,8 @@ import time
 from pathlib import Path
 
 from .core import (CompileRefused, InjectionGuard, Recorder, SkillRuntime,
-                   TraceStore, compile_traces, sign)
+                   TraceStore, activation_message, brain_prompt,
+                   compile_traces, sign)
 
 # A tiny deterministic "world" the demo agent acts on. In production these
 # executors are your real tools (APIs, files, shell, MCP servers).
@@ -59,6 +60,7 @@ def cmd_demo(args) -> int:
         return 1
     runtime = SkillRuntime(executor)
     runtime.verify(skill, traces)
+    print(f"\n{activation_message('send_bill', skill)}")
     print(f"\n2) Compiled into a deterministic skill, verified by replaying "
           f"{skill.verified_cases} recorded cases exactly.")
     print(f"   program: {json.dumps(skill.program)}")
@@ -92,15 +94,34 @@ def cmd_compile(args) -> int:
     return 0
 
 
+def cmd_brain(args) -> int:
+    print(brain_prompt())
+    return 0
+
+
+def cmd_init(args) -> int:
+    target = Path(args.directory) / "AMAR.md"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(brain_prompt(), encoding="utf-8")
+    print(f"⚡ AMAR brain implant written to {target}")
+    print("Point your agent at it (system prompt / AGENTS.md / rules file) "
+          "and AMAR lives in its mind permanently.")
+    return 0
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="amar", description="The agent compiler")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("demo")
+    sub.add_parser("brain")
+    init = sub.add_parser("init")
+    init.add_argument("directory", nargs="?", default=".")
     c = sub.add_parser("compile")
     c.add_argument("traces")
     c.add_argument("--intent", required=True)
     args = p.parse_args(argv)
-    return {"demo": cmd_demo, "compile": cmd_compile}[args.cmd](args)
+    return {"demo": cmd_demo, "compile": cmd_compile,
+            "brain": cmd_brain, "init": cmd_init}[args.cmd](args)
 
 
 if __name__ == "__main__":
